@@ -16,4 +16,4 @@ https://www.ufcalendar.com/developers
 from .client import LIVE_WEBHOOK_EVENTS, WEBHOOK_EVENTS, FightAPI, FightAPIError
 
 __all__ = ["FightAPI", "FightAPIError", "WEBHOOK_EVENTS", "LIVE_WEBHOOK_EVENTS"]
-__version__ = "0.13.0"
+__version__ = "0.13.1"

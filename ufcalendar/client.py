@@ -189,7 +189,7 @@ class FightAPI:
                 headers={
                     "Authorization": f"Bearer {self.api_key}",
                     "Accept": "application/json",
-                    "User-Agent": "ufcalendar-python/0.13.0",
+                    "User-Agent": "ufcalendar-python/0.13.1",
                 },
                 timeout=self._timeout,
                 allow_redirects=True,
@@ -1129,7 +1129,7 @@ class FightAPI:
         ``occurred_at`` and ``unofficial: True``; ``round.ended`` carries the
         round's unofficial ``stats`` per corner and ``fight.ended`` an
         ``unofficial_result`` (winner and method as announced, or ``None``
-        while a decision is being read). The official verdict is always
+        when no call was logged within four minutes). The official verdict is always
         ``fight.result``.
 
         The signing secret is returned ONCE in the response."""

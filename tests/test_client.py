@@ -862,4 +862,4 @@ def test_webhook_event_kinds_and_round_level_subscription():
     ep = api.create_webhook_endpoint("https://example.com/h", LIVE_WEBHOOK_EVENTS)
     assert ep["secret"] == "whsec_x"
     assert s.calls[0][3] == {"url": "https://example.com/h", "events": ["event.started", "fight.started", "round.started", "round.ended", "fight.ended"]}
-    assert __version__ == "0.13.0"
+    assert __version__ == "0.13.1"
