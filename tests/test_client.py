@@ -732,3 +732,134 @@ def test_fighters_roster_status_and_roster_routes():
     assert moves[0]["kind"] == "left"
     assert s.calls[3][1].endswith("/v1/rosters/ufc/moves")
     assert s.calls[3][2] == {"since": "2026-11-01", "kind": "left", "limit": 100}
+
+
+_WEIGH_IN_BOUT = {
+    "fight_id": 23411, "ordering": 6, "card_section": "prelims", "weight_class": "Welterweight",
+    "is_title": False, "status": "completed", "catchweight_lbs": None,
+    "fighters": [
+        {"corner": "a", "fighter": {"id": 1722, "slug": "johny-hendricks", "name": "Johny Hendricks"},
+         "weight_lbs": 173.5, "limit_lbs": 170, "allowance_lbs": 1, "missed_weight": True, "over_by_lbs": 2.5},
+        {"corner": "b", "fighter": {"id": 1404, "slug": "neil-magny", "name": "Neil Magny"},
+         "weight_lbs": 171, "limit_lbs": 170, "allowance_lbs": 1, "missed_weight": False, "over_by_lbs": 0},
+    ],
+}
+
+
+def test_weigh_ins_request_shapes():
+    """Official weigh-ins per card, per bout and per fighter: plain GETs, totals on last_meta."""
+    event = {"id": 557, "slug": "ufc-207-2016-12-30", "title": "UFC 207: Nunes vs. Rousey", "org": "ufc"}
+    s = _Session([
+        _Resp(200, {"data": [_WEIGH_IN_BOUT],
+                    "meta": {"event": {**event, "starts_at": "2016-12-31T00:30:00.000Z"}, "weighed": 20, "missed": 2, "note": "Official weigh-in weights."}}),
+        _Resp(200, {"data": _WEIGH_IN_BOUT, "meta": {"event": event, "note": "Official weigh-in weights."}}),
+        # No weight on record for the bout: data is null and the note says why.
+        _Resp(200, {"data": None, "meta": {"event": event, "note": "No weigh-in on record for this bout yet. Weights appear once the promotion publishes them, which can be as late as the day of the card."}}),
+        _Resp(200, {"data": [{
+            "fight_id": 23411, "date": "2016-12-31", "event": event,
+            "weight_class": "Welterweight", "is_title": False, "status": "completed", "corner": "a",
+            "weight_lbs": 173.5, "limit_lbs": 170, "allowance_lbs": 1, "missed_weight": True, "over_by_lbs": 2.5,
+            "opponent": {"id": 1404, "slug": "neil-magny", "name": "Neil Magny", "weight_lbs": 171, "missed_weight": False},
+        }], "meta": {"fighter_id": 1722, "weigh_ins": 18, "missed": 3, "heaviest_lbs": 186, "lightest_lbs": 169.5, "note": "Official weigh-in weights."}}),
+        # A fighter with nothing on record: an empty list, never None.
+        _Resp(200, {"data": [], "meta": {"fighter_id": 9, "weigh_ins": 0, "missed": 0, "heaviest_lbs": None, "lightest_lbs": None,
+                                         "note": "No weigh-ins on record for this fighter."}}),
+    ])
+    api = FightAPI("ufcalendar_test", session=s)
+
+    card = api.event_weigh_ins("ufc-207-2016-12-30")
+    assert s.calls[0][0] == "GET"
+    assert s.calls[0][1].endswith("/v1/events/ufc-207-2016-12-30/weigh-ins")
+    assert s.calls[0][2] == {}
+    missed = [f["fighter"]["slug"] for b in card for f in b["fighters"] if f["missed_weight"]]
+    assert missed == ["johny-hendricks"]
+    assert card[0]["fighters"][0]["over_by_lbs"] == 2.5
+    assert (api.last_meta["weighed"], api.last_meta["missed"]) == (20, 2)
+
+    bout = api.fight_weigh_ins(23411)
+    assert s.calls[1][1].endswith("/v1/fights/23411/weigh-ins")
+    assert [f["weight_lbs"] for f in bout["fighters"]] == [173.5, 171]
+    assert bout["fighters"][1]["missed_weight"] is False
+
+    assert api.fight_weigh_ins(99999) is None
+    assert s.calls[2][1].endswith("/v1/fights/99999/weigh-ins")
+    assert "No weigh-in on record" in api.last_meta["note"]
+
+    history = api.fighter_weigh_ins("johny-hendricks")
+    assert s.calls[3][1].endswith("/v1/fighters/johny-hendricks/weigh-ins")
+    assert history[0]["missed_weight"] is True
+    assert history[0]["opponent"]["weight_lbs"] == 171
+    assert (api.last_meta["weigh_ins"], api.last_meta["missed"]) == (18, 3)
+    assert (api.last_meta["heaviest_lbs"], api.last_meta["lightest_lbs"]) == (186, 169.5)
+
+    assert api.fighter_weigh_ins("nobody-weighed") == []
+    assert api.last_meta["heaviest_lbs"] is None
+
+
+def test_fighter_style_request_shape_and_null_profile():
+    profile = {
+        "fighter": {"id": 397, "slug": "islam-makhachev", "name": "Islam Makhachev"},
+        "sport": "mma", "primary_style": "wrestler", "secondary_style": "submission_grappler",
+        "scores": {"striking": 61.3, "clinch": 58.2, "wrestling": 97.8, "submission": 93.1},
+        "traits": {"volume": 22.4, "accuracy": 96.1, "power": 41.7, "striking_defense": 88.5, "takedown_defense": 93.2,
+                   "control": 98.4, "pace": 30.1, "finishing": 71.6, "durability": 84.9},
+        "division": {"weight_class": "Lightweight", "fighters": 312,
+                     "scores": {"striking": 60.2, "clinch": 57.4, "wrestling": 98.1, "submission": 92.6}},
+        "metrics": {"sig_strikes_landed_per_min": 2.46, "takedowns_per_15": 3.17, "control_share": 0.45},
+        "sample": {"fights": 17, "seconds": 12930, "first_fight_at": "2015-05-23T00:00:00.000Z",
+                   "last_fight_at": "2025-11-16T03:00:00.000Z", "orgs": ["ufc"]},
+        "population": {"sport": "mma", "fighters": 4321, "min_fights": 3, "min_seconds": 900},
+        "formula_version": "1", "computed_at": "2026-12-06T05:40:00.000Z",
+    }
+    s = _Session([
+        _Resp(200, {"data": profile, "meta": {"fighter_id": 397, "note": "UFCalendar style profile: percentiles (0-100)."}}),
+        # Under the sample floor the API answers data: null with a note.
+        _Resp(200, {"data": None, "meta": {"fighter_id": 12, "note": "No style profile: it needs at least 3 professional bouts with statistics and 15 minutes of fight time."}}),
+    ])
+    api = FightAPI("ufcalendar_test", session=s)
+    style = api.fighter_style("islam-makhachev")
+    assert s.calls[0][0] == "GET"
+    assert s.calls[0][1].endswith("/v1/fighters/islam-makhachev/style")
+    assert s.calls[0][2] == {}
+    assert (style["primary_style"], style["secondary_style"]) == ("wrestler", "submission_grappler")
+    assert style["scores"]["wrestling"] == 97.8
+    assert style["division"]["scores"]["wrestling"] == 98.1
+    assert style["population"]["min_fights"] == 3
+    assert api.last_meta["fighter_id"] == 397
+    assert api.fighter_style("new-signing") is None
+    assert s.calls[1][1].endswith("/v1/fighters/new-signing/style")
+    assert "No style profile" in api.last_meta["note"]
+
+
+@pytest.mark.parametrize("call", [
+    lambda api: api.event_weigh_ins("ufc-207-2016-12-30"),
+    lambda api: api.fight_weigh_ins(23411),
+    lambda api: api.fighter_weigh_ins("johny-hendricks"),
+    lambda api: api.fighter_style("islam-makhachev"),
+])
+def test_weigh_ins_and_style_on_the_free_plan_raise_tier_required(call):
+    s = _Session([_Resp(403, {"error": {"code": "tier_required", "message": "Official weigh-ins need a Hobby plan or higher.", "request_id": "r2"}})])
+    api = FightAPI("ufcalendar_test", session=s)
+    with pytest.raises(FightAPIError) as exc:
+        call(api)
+    assert exc.value.status == 403
+    assert exc.value.code == "tier_required"
+    assert len(s.calls) == 1   # a 403 is never retried
+
+
+def test_webhook_event_kinds_and_round_level_subscription():
+    from ufcalendar import LIVE_WEBHOOK_EVENTS, WEBHOOK_EVENTS, __version__
+
+    assert WEBHOOK_EVENTS == (
+        "event.announced", "event.completed", "fight.result", "card.changed", "odds.moved", "roster.changed",
+        "event.started", "fight.started", "round.started", "round.ended", "fight.ended", "fight.stats_ready",
+    )
+    assert set(LIVE_WEBHOOK_EVENTS) < set(WEBHOOK_EVENTS)
+    assert "fight.stats_ready" not in LIVE_WEBHOOK_EVENTS and "fight.result" not in LIVE_WEBHOOK_EVENTS
+
+    s = _Session([_Resp(201, {"data": {"id": 2, "events": list(LIVE_WEBHOOK_EVENTS), "secret": "whsec_x"}})])
+    api = FightAPI("ufcalendar_test", session=s)
+    ep = api.create_webhook_endpoint("https://example.com/h", LIVE_WEBHOOK_EVENTS)
+    assert ep["secret"] == "whsec_x"
+    assert s.calls[0][3] == {"url": "https://example.com/h", "events": ["event.started", "fight.started", "round.started", "round.ended", "fight.ended"]}
+    assert __version__ == "0.13.0"

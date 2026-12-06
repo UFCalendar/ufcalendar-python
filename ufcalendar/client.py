@@ -42,6 +42,29 @@ DEFAULT_MAX_RETRIES = 3
 MAX_RETRY_AFTER_SECONDS = 60.0
 _RETRY_JITTER_SECONDS = 0.5
 
+#: Every webhook event kind ``create_webhook_endpoint`` accepts (Pro plans and
+#: up). The round-level kinds (``event.started`` … ``fight.ended``) fire on UFC
+#: cards, Contender Series included, within seconds, and are unofficial until
+#: the bout settles: ``fight.result`` is the official verdict.
+#: ``fight.stats_ready`` fires once per bout, on every promotion, when a
+#: settled bout's statistics land.
+WEBHOOK_EVENTS = (
+    "event.announced",
+    "event.completed",
+    "fight.result",
+    "card.changed",
+    "odds.moved",
+    "roster.changed",
+    "event.started",
+    "fight.started",
+    "round.started",
+    "round.ended",
+    "fight.ended",
+    "fight.stats_ready",
+)
+#: The subset of :data:`WEBHOOK_EVENTS` pushed round by round on UFC cards.
+LIVE_WEBHOOK_EVENTS = ("event.started", "fight.started", "round.started", "round.ended", "fight.ended")
+
 
 class FightAPIError(Exception):
     """An error response from the Fight API."""
@@ -166,7 +189,7 @@ class FightAPI:
                 headers={
                     "Authorization": f"Bearer {self.api_key}",
                     "Accept": "application/json",
-                    "User-Agent": "ufcalendar-python/0.12.0",
+                    "User-Agent": "ufcalendar-python/0.13.0",
                 },
                 timeout=self._timeout,
                 allow_redirects=True,
@@ -325,6 +348,33 @@ class FightAPI:
         across the sportsbooks we track, book identities never exposed.
         Information only, not betting advice."""
         return self.get(f"events/{id_or_slug}/odds")
+
+    def event_weigh_ins(self, id_or_slug: str) -> List[Dict[str, Any]]:
+        """The official weigh-in of every bout on one card (Hobby plans and up).
+
+        One row per bout with a weight on record, in card order: ``fight_id``,
+        ``ordering``, ``card_section``, ``weight_class``, ``is_title``,
+        ``status``, any agreed ``catchweight_lbs``, and ``fighters`` — both
+        corners (``corner`` ``"a"`` / ``"b"``, ``fighter``) with the weight
+        made (``weight_lbs``), the limit to make (``limit_lbs``: the
+        catchweight when one was agreed, else the top of the division), the
+        allowance on top of it (``allowance_lbs``: 1 for a non-title bout, 0
+        for a title bout), ``missed_weight`` and ``over_by_lbs`` (measured
+        from the heaviest weight that would have passed; 0 when the fighter
+        made weight). A corner with no weight on record carries ``None``;
+        ``missed_weight`` is ``None`` when the bout has no upper limit on
+        record. ``last_meta["weighed"]`` / ``["missed"]`` count fighters and
+        ``last_meta["event"]`` names the card.
+
+        Coverage: UFC cards (Contender Series included) from 2000,
+        near-complete from 2006, as published by the promotion, in pounds
+        (whole pounds before 2012). They appear once the promotion publishes
+        them, which can be as late as the day of the card; until then the
+        list is empty and ``last_meta["note"]`` says why. On the free plan
+        the API answers 403 ``tier_required`` (raised as
+        :class:`FightAPIError`).
+        """
+        return self.get(f"events/{id_or_slug}/weigh-ins")
 
     def event_changes(self, id_or_slug: str) -> List[Dict[str, Any]]:
         """Card-change diff log (fight added/removed, opponent swapped, date moved, fighter profile merged)."""
@@ -561,6 +611,21 @@ class FightAPI:
         """
         return self.get(f"fights/{fight_id}/positions")
 
+    def fight_weigh_ins(self, fight_id: int) -> Optional[Dict[str, Any]]:
+        """Both corners' official weigh-in for one bout (Hobby plans and up).
+
+        The same object as one row of :meth:`event_weigh_ins`: the bout's
+        ``weight_class``, ``is_title`` and ``catchweight_lbs`` plus
+        ``fighters`` — each corner's ``weight_lbs``, ``limit_lbs``,
+        ``allowance_lbs``, ``missed_weight`` and ``over_by_lbs``. Returns
+        ``None`` (with ``last_meta["note"]``) when no weight is on record for
+        the bout — not weighed in yet, or outside the coverage: UFC cards
+        (Contender Series included) from 2000, near-complete from 2006, as
+        published by the promotion. On the free plan the API answers 403
+        ``tier_required`` (raised as :class:`FightAPIError`).
+        """
+        return self.get(f"fights/{fight_id}/weigh-ins")
+
     # --------------------------------------------------------------- judges
 
     def find_fights(
@@ -774,6 +839,53 @@ class FightAPI:
         answers 403 ``tier_required`` (raised as :class:`FightAPIError`).
         """
         return self.get(f"fighters/{id_or_slug}/positions")
+
+    def fighter_weigh_ins(self, id_or_slug: str) -> List[Dict[str, Any]]:
+        """A fighter's official weigh-in history, newest first (Hobby plans and up).
+
+        Each row: ``fight_id``, ``date``, ``event``, ``weight_class``,
+        ``is_title``, ``status``, the fighter's ``corner``, the weight made
+        (``weight_lbs``), ``limit_lbs``, ``allowance_lbs`` (1 for a non-title
+        bout, 0 for a title bout), ``missed_weight``, ``over_by_lbs`` and the
+        ``opponent`` (``id``, ``slug``, ``name``, their own ``weight_lbs`` and
+        ``missed_weight``). ``last_meta`` totals it: ``weigh_ins``,
+        ``missed``, ``heaviest_lbs``, ``lightest_lbs``. Cancelled bouts are
+        left out; a fighter with none on record gets an empty list.
+
+        Coverage: UFC cards (Contender Series included) from 2000,
+        near-complete from 2006, as published by the promotion, in pounds
+        (whole pounds before 2012). On the free plan the API answers 403
+        ``tier_required`` (raised as :class:`FightAPIError`).
+        """
+        return self.get(f"fighters/{id_or_slug}/weigh-ins")
+
+    def fighter_style(self, id_or_slug: str) -> Optional[Dict[str, Any]]:
+        """A fighter's style profile: how they fight, as percentiles (Hobby plans and up).
+
+        ``scores`` holds four 0–100 percentiles — ``striking``, ``clinch``,
+        ``wrestling``, ``submission`` — and ``primary_style`` /
+        ``secondary_style`` are read off them (``striker``,
+        ``clinch_fighter``, ``wrestler``, ``submission_grappler`` or
+        ``all_rounder``; the secondary may be ``None``). ``traits`` are
+        percentiles for single qualities (``volume``, ``accuracy``,
+        ``power``, ``striking_defense``, ``takedown_defense``, ``control``,
+        ``pace``, ``finishing``, ``durability``), ``metrics`` the raw career
+        rates behind them, ``division`` the four scores against the fighter's
+        own weight class (``None`` when it has fewer than 30 profiled
+        fighters), ``sample`` the bouts and seconds the profile rests on,
+        ``population`` the field it is ranked against, plus ``sport``,
+        ``formula_version`` and ``computed_at``. A score whose inputs are
+        not published for the fighter's bouts is ``None``, never zero.
+
+        UFCalendar's own calculation from per-bout statistics; percentiles
+        against every fighter in the same sport with 3+ bouts with statistics
+        and 15+ minutes of fight time. It is not a promotion's rating and it
+        describes how a fighter has fought, not how good they are. Returns
+        ``None`` (with ``last_meta["note"]``) for a fighter under that
+        sample. On the free plan the API answers 403 ``tier_required``
+        (raised as :class:`FightAPIError`).
+        """
+        return self.get(f"fighters/{id_or_slug}/style")
 
     def compare(self, a: str, b: str) -> Dict[str, Any]:
         """Two fighters side by side (slugs or ids): bios with age, career
@@ -1003,10 +1115,23 @@ class FightAPI:
         return self.get("webhook-endpoints")
 
     def create_webhook_endpoint(self, url: str, events: Optional[Sequence[str]] = None) -> Dict[str, Any]:
-        """Register a signed webhook (Pro and up). ``events`` ⊆
-        ``event.announced``, ``fight.result``, ``card.changed``, ``event.completed``,
-        ``odds.moved`` (the consensus line on an upcoming bout moved 5+
-        implied-probability points or the favourite flipped).
+        """Register a signed webhook (Pro plans and up). ``events`` ⊆
+        :data:`WEBHOOK_EVENTS`: ``event.announced``, ``fight.result``,
+        ``card.changed``, ``event.completed``, ``odds.moved`` (the consensus
+        line on an upcoming bout moved 5+ implied-probability points or the
+        favourite flipped), ``roster.changed``, ``fight.stats_ready`` (every
+        promotion, once per bout when a settled bout's statistics land) and
+        the round-level events ``event.started``, ``fight.started``,
+        ``round.started``, ``round.ended``, ``fight.ended``.
+
+        The round-level events fire on UFC cards (Contender Series included)
+        within seconds of the official in-fight log. Every body carries
+        ``occurred_at`` and ``unofficial: True``; ``round.ended`` carries the
+        round's unofficial ``stats`` per corner and ``fight.ended`` an
+        ``unofficial_result`` (winner and method as announced, or ``None``
+        while a decision is being read). The official verdict is always
+        ``fight.result``.
+
         The signing secret is returned ONCE in the response."""
         body: Dict[str, Any] = {"url": url}
         if events:

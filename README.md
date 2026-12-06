@@ -2,7 +2,7 @@
 
 UFC, PFL, OKTAGON, BKFC, RIZIN and KSW events, fight stats, results, rankings history and judges' scorecards from one Python client.
 
-The [MMA Fight Data API by UFCalendar](https://www.ufcalendar.com/developers) (the UFCalendar Fight API) is a REST API for MMA data: **UFC, PFL, OKTAGON, BKFC, RIZIN and KSW** events, full fight cards, results within minutes, per-fight and round-by-round statistics, complete fighter careers, the only **MMA data API with point-in-time UFC rankings history back to 2013**, and the only one serving **judges' scorecards** — every official, every round: UFC back to 1995, PFL to 2018, OKTAGON to 2025 and RIZIN 2019–2022 and from March 2026 — plus the **UFCalendar consensus odds line** (current, opening and closing on every plan, line movement on Pro) and, on Pro and Business, a **live fight-night WebSocket** for UFC cards. This package is a thin `requests` wrapper over it — one method per endpoint, cursor pagination handled for you.
+The [MMA Fight Data API by UFCalendar](https://www.ufcalendar.com/developers) (the UFCalendar Fight API) is a REST API for MMA data: **UFC, PFL, OKTAGON, BKFC, RIZIN and KSW** events, full fight cards, results within minutes, per-fight and round-by-round statistics, complete fighter careers, the only **MMA data API with point-in-time UFC rankings history back to 2013**, and the only one serving **judges' scorecards** — every official, every round: UFC back to 1995, PFL to 2018, OKTAGON to 2025 and RIZIN 2019–2022 and from March 2026 — plus the **UFCalendar consensus odds line** (current, opening and closing on every plan, line movement on Pro), **official weigh-ins** and **fighter style profiles** on Hobby plans and up and, on Pro and Business, a **live fight-night WebSocket** for UFC cards. This package is a thin `requests` wrapper over it — one method per endpoint, cursor pagination handled for you.
 
 ```bash
 pip install ufcalendar
@@ -68,6 +68,7 @@ history = api.fighter_history("islam-makhachev")
 | `find_fights(org, title_only, method, division, fighter, winner, from_date, to_date, main_events_only, order)` | `GET /v1/fights/search` — completed bouts, filtered, newest first (at least one narrowing filter; 25 a page, 10 pages deep) |
 | `fight_scorecards(id)` | `GET /v1/fights/{id}/scorecards` — judges, rounds, totals, deductions |
 | `fight_timeline(id)` / `fight_positions(id)` | `GET /v1/fights/{id}/timeline` / `…/positions` — settled UFC bouts: the official in-fight log (every action, referee stoppages with their reason and real length, every confirmed foul and the foul counts per corner; from June 2013, stoppage reasons from 8 December 2018) and position stats for the bout and each round (time at distance / in the clinch / on the ground, control by position, strikes by position and target; from 2007). Pro plans and up |
+| `event_weigh_ins(slug)` / `fight_weigh_ins(id)` / `fighter_weigh_ins(slug)` | `GET /v1/events/{slug}/weigh-ins` / `GET /v1/fights/{id}/weigh-ins` / `GET /v1/fighters/{slug}/weigh-ins` — official weigh-ins: the weight each fighter made (`weight_lbs`), the limit they had to make (`limit_lbs`, plus `allowance_lbs`: 1 lb in a non-title bout, 0 in a title bout), `missed_weight` and `over_by_lbs`; per card, per bout (`None` when no weight is on record) and as a fighter's history, newest first. UFC cards (Contender Series included) from 2000, near-complete from 2006, as published by the promotion. Hobby plans and up |
 | `judges(q, org, min_fights)` / `judge(id)` / `judge_scorecards(id)` | `GET /v1/judges` / `…/{id}` / `…/{id}/scorecards` (`last_meta["league"]` = baseline rates; each card row flags `lone_dissent` / `split` and lists `colleagues`) |
 | `split_decisions(org, from_date, to_date)` | `GET /v1/scorecards/splits` — split and majority decisions, newest first, with every judge's card and the dissenters named (paginated) |
 | `referees(q, org)` / `referee(slug)` / `referee_fights(slug)` | `GET /v1/referees` / `…/{slug}` / `…/{slug}/fights` — referees across the launch promotions: bouts, finish rate, method mix, average fight time; the bouts each one worked (paginated) |
@@ -75,6 +76,7 @@ history = api.fighter_history("islam-makhachev")
 | `fighters(q, org, country, roster_status)` / `fighter(slug, include=["bonuses", "credentials"])` | `GET /v1/fighters` / `…/{slug}` (every fighter carries `roster` — the promotion's own published roster status: `active`, `off_roster` = no longer listed, `retired`; `roster_status` needs `org="ufc"`; the profile always carries `next_fight` / `last_fight`; `bonuses` = the UFC bonus ledger; `credentials` = grappling and wrestling pedigree, gyms and coaches, each row sourced and confidence-graded) |
 | `fighter_history` / `fighter_stats` / `fighter_rankings` / `fighter_power_index` | `GET /v1/fighters/{slug}/…` |
 | `fighter_discipline(slug)` / `fighter_positions(slug)` | `GET /v1/fighters/{slug}/discipline` / `…/positions` — the confirmed fouls in a fighter's UFC bouts, committed and drawn (eye pokes and low blows from the official in-fight log, plus any other foul confirmed by the athletic commission's point deduction or by the official result; counts by kind, points deducted, every incident), and the career position profile (share of cage time by range, control for and against by position). `None` under 3 tracked bouts. Pro plans and up |
+| `fighter_style(slug)` | `GET /v1/fighters/{slug}/style` — the fighter style profile: four 0–100 percentile `scores` (`striking`, `clinch`, `wrestling`, `submission`), `primary_style` / `secondary_style` (`striker`, `clinch_fighter`, `wrestler`, `submission_grappler`, `all_rounder`), trait percentiles, the raw career rates behind them (`metrics`), a `division` cut and the `sample` it rests on. UFCalendar's own calculation from per-bout statistics. `None` under 3 bouts with statistics or 15 minutes of fight time. Hobby plans and up |
 | `rankings(org, date)` / `division_rankings(org, division)` / `champions()` | `GET /v1/rankings/…` / `/v1/champions` (entries carry `movement`, `is_new`, `country_code`; `last_meta` names the previous/next snapshot) |
 | `power_index(org, view, division, days, limit)` / `predictions_upcoming(event)` | `GET /v1/power-index/{org}` (`view`: `current` · `movers` · `peaks`) / `/v1/predictions/upcoming` |
 | `roster(org, status, division)` / `roster_moves(org, since, until, kind, fighter)` | `GET /v1/rosters/{org}` / `…/moves` — the UFC roster as published by the promotion (division, since, last bout, next booking; paginated), and the confirmed moves: signings, departures (no longer listed on the roster), retirements and returns, each dated by the window it happened in. Pro plans and up |
@@ -88,7 +90,7 @@ history = api.fighter_history("islam-makhachev")
 | `broadcast_rights(org, country, series)` / `venue(id)` / `search(q)` / `usage()` | misc (`series="dwcs"`/`"rtufc"` = a UFC sub-series grid) |
 | `venues(q, country)` / `venue_events(id, status, from_date, to_date, order)` | `GET /v1/venues` / `…/{id}/events` — venue search, and every covered event at one venue, newest first (paginated) |
 | `articles(q, tag, locale)` / `article(slug, locale)` | `GET /v1/articles` / `…/{slug}` — UFCalendar's own editorial archive, newest first, in any of the 13 site languages (paginated), and one article's full Markdown body |
-| `create_webhook_endpoint(url, events)` … | `POST /v1/webhook-endpoints` (Pro+; kinds `event.announced`, `fight.result`, `card.changed`, `event.completed`, `odds.moved`, `roster.changed`) |
+| `create_webhook_endpoint(url, events)` … | `POST /v1/webhook-endpoints` (Pro plans and up; kinds `event.announced`, `fight.result`, `card.changed`, `event.completed`, `odds.moved`, `roster.changed`, `fight.stats_ready`, and the round-level `event.started`, `fight.started`, `round.started`, `round.ended`, `fight.ended` on UFC cards; all twelve are in `ufcalendar.WEBHOOK_EVENTS`) |
 | `calendar_ics_url(org)` | `GET /v1/calendar/{org}.ics` |
 
 Full reference: https://api.ufcalendar.com/docs · OpenAPI 3.1: https://api.ufcalendar.com/openapi.json · Also on [npm (TypeScript client)](https://www.npmjs.com/package/@ufcalendar/sdk), [RapidAPI Hub](https://rapidapi.com/ceo-SP8r6F1JT/api/ufc-and-mma-fight-data-by-ufcalendar), [Postman](https://www.postman.com/ceo-5d84eedc/workspace/ufcalendar-fight-api) and the [hosted MCP server](https://github.com/UFCalendar/ufcalendar-mcp)
@@ -143,6 +145,42 @@ is the one who committed it. A recorded foul is not a ruling on intent.
 In position stats `None` means not tracked for that bout and `0` is a real zero. Below Pro these raise
 `FightAPIError` 403 `tier_required`.
 
+## Weigh-ins and style profiles (Hobby and up)
+
+```python
+for bout in api.event_weigh_ins("ufc-207-2016-12-30"):      # every bout with a weight on record, in card order
+    for f in bout["fighters"]:
+        if f["missed_weight"]:
+            print(f["fighter"]["name"], f["weight_lbs"], "limit", f["limit_lbs"], "over by", f["over_by_lbs"])
+print(api.last_meta["weighed"], api.last_meta["missed"])     # fighters weighed / fighters who missed
+
+bout = api.fight_weigh_ins(23411)                           # one bout; None when no weight is on record
+history = api.fighter_weigh_ins("johny-hendricks")          # newest first
+print(api.last_meta["weigh_ins"], api.last_meta["missed"], api.last_meta["heaviest_lbs"], api.last_meta["lightest_lbs"])
+
+style = api.fighter_style("islam-makhachev")                # None under 3 bouts with statistics / 15 minutes
+print(style["primary_style"], style["secondary_style"], style["scores"])   # wrestler submission_grappler {...}
+print(style["traits"]["control"], style["metrics"]["takedowns_per_15"], style["sample"]["fights"])
+```
+
+Official weigh-in weights are the results as published by the promotion, in pounds: UFC
+cards (Contender Series included) from 2000, near-complete from 2006, whole pounds before
+2012. They appear once the promotion publishes them, which can be as late as the day of
+the card.
+`limit_lbs` is the agreed catchweight when there is one, else the top of the division;
+`allowance_lbs` is 1 in a non-title bout and 0 in a title bout; `over_by_lbs` is measured
+from the heaviest weight that would have passed (173.5 at welterweight is 2.5 over 171).
+`missed_weight` is `None` when the bout has no upper limit on record.
+
+A style profile is UFCalendar's own calculation from per-bout statistics: percentiles
+against every fighter in the same sport with 3+ bouts with statistics and 15+ minutes of
+fight time. It is not a promotion's rating, and it describes how a fighter has fought, not
+how good they are. A score whose inputs are not published for a fighter's bouts is `None`,
+never zero.
+
+Both data sets need a Hobby, Pro or Business plan. On the free plan these raise
+`FightAPIError` 403 `tier_required`.
+
 ## Webhooks instead of polling (Pro and up)
 
 ```python
@@ -156,6 +194,33 @@ slow drift arrives once. Information only, not betting advice.
 
 `roster.changed` fires once per confirmed UFC roster move (signed, left the roster, retired,
 returned), as published by the promotion; `data` is the same object `roster_moves()` yields.
+
+`fight.stats_ready` fires once per bout, on every promotion with statistics, when a settled
+bout's totals have landed for both corners: fetch `fight_stats(id)` and `fight_rounds(id)`.
+
+### Round-level live webhooks (Pro and up)
+
+```python
+from ufcalendar import LIVE_WEBHOOK_EVENTS   # event.started, fight.started, round.started, round.ended, fight.ended
+
+ep = api.create_webhook_endpoint("https://example.com/hooks/live", [*LIVE_WEBHOOK_EVENTS, "fight.result"])
+```
+
+On UFC cards (Contender Series included) these are pushed within seconds of the official
+in-fight log, not on the one-minute schedule: `event.started` at the first bell of the
+card, `fight.started` when round 1 begins, `round.started` and `round.ended` for every
+round, `fight.ended` when the bout is over. Every body carries `occurred_at` (when it
+happened in the arena) and `unofficial: true`. `round.ended` carries the round's unofficial
+`stats` per corner (`a` / `b`: knockdowns, significant and total strikes, takedowns,
+submission attempts, reversals, `control_time_sec`; `None` when not available yet), plus
+`time`, `elapsed_sec` and `ended_early`. `fight.ended` carries `went_the_distance` and
+`unofficial_result`: the winner and method as announced (`winner`, `winner_fighter_id`,
+`winner_corner`, `method`), or `None` while a decision is being read. The official verdict
+is always `fight.result`, and the settled numbers are on `fight(id)` / `fight_stats(id)`.
+
+A round event that cannot be delivered within 15 minutes is dropped, never sent late; order
+them by `occurred_at`, not by arrival. An endpoint keeps the event list it was created
+with, so to add these kinds to an existing endpoint, delete it and register it again.
 
 ## Live fight night (Pro and Business)
 
