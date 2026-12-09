@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "ufcalendar"
-version = "0.13.1"
+version = "0.13.2"
 description = "MMA Fight Data API client for Python — UFC, PFL, OKTAGON, BKFC, RIZIN, KSW events, fight stats, results, rankings history, judges' scorecards, consensus odds and a live fight-night WebSocket."
 readme = "README.md"
 license = { text = "MIT" }

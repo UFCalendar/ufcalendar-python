@@ -189,7 +189,7 @@ class FightAPI:
                 headers={
                     "Authorization": f"Bearer {self.api_key}",
                     "Accept": "application/json",
-                    "User-Agent": "ufcalendar-python/0.13.1",
+                    "User-Agent": "ufcalendar-python/0.13.2",
                 },
                 timeout=self._timeout,
                 allow_redirects=True,
@@ -357,7 +357,9 @@ class FightAPI:
         ``status``, any agreed ``catchweight_lbs``, and ``fighters`` — both
         corners (``corner`` ``"a"`` / ``"b"``, ``fighter``) with the weight
         made (``weight_lbs``), the limit to make (``limit_lbs``: the
-        catchweight when one was agreed, else the top of the division), the
+        catchweight when one was agreed, else the top of the division; a
+        fighter whose miss got the bout rebooked keeps the contracted limit,
+        so the miss still counts), the
         allowance on top of it (``allowance_lbs``: 1 for a non-title bout, 0
         for a title bout), ``missed_weight`` and ``over_by_lbs`` (measured
         from the heaviest weight that would have passed; 0 when the fighter
